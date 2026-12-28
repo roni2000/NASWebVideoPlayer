@@ -271,6 +271,8 @@ const actions = {
   next: () => playItem(index + 1),
   back60: () => jump(-60),
   back15: () => jump(-15),
+  back5: () => jump(-5),
+  forward5: () => jump(5),
   forward15: () => jump(15),
   forward60: () => jump(60),
   mute: () => {
@@ -290,13 +292,19 @@ video.addEventListener('click', toggle);
 video.addEventListener('dblclick', toggleFullscreen);
 
 document.addEventListener('keydown', (e) => {
-  if (!isOpen() || e.ctrlKey || e.shiftKey) return;
+  if (!isOpen() || e.ctrlKey) return;
   let action;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     const way = e.key === 'ArrowLeft' ? 'back' : 'forward';
-    if (e.metaKey && !e.altKey) action = `${way}60`;
+    if (e.shiftKey) {
+      if (e.metaKey || e.altKey) return;
+      const skip = way === 'back' ? 'previous' : 'next';
+      // Same limits as the buttons: only in Play all, and not past either end
+      if (playingAll && !e.repeat && !$(`[data-do=${skip}]`).disabled) action = skip;
+    } else if (e.metaKey && !e.altKey) action = `${way}60`;
     else if (e.altKey && !e.metaKey) action = `${way}15`;
-  } else if (!e.metaKey && !e.altKey && !e.repeat) {
+    else if (!e.metaKey && !e.altKey) action = `${way}5`;
+  } else if (!e.shiftKey && !e.metaKey && !e.altKey && !e.repeat) {
     // A button reached with Tab keeps its own Space behaviour
     if (e.key === ' ' && !e.target.matches('button:focus-visible')) action = 'toggle';
     else if (e.key === 'Escape' && !document.fullscreenElement) action = 'stop';

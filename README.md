@@ -46,6 +46,8 @@ Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to 
 | --- | --- |
 | ⌘ ← / ⌘ → | Back / forward 1 minute |
 | ⌥ ← / ⌥ → | Back / forward 15 seconds |
+| ← / → | Back / forward 5 seconds |
+| ⇧ ← / ⇧ → | Previous / next video (in Play all) |
 | Space | Play or pause |
 | M, F, Esc | Mute, full screen, stop |
 
