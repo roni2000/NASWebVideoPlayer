@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  video-player:
+    image: vid-player:1.0.1
+    container_name: vidplayer
+    ports:
+      - "8090:8080"
+    volumes:
+      # Map local .env file to container
+      - ./.env:/app/.env:ro
+      - type: bind
+        source: "${VIDEO_HOME}"
+        target: /videos
+        read_only: true
+      - cache:/cache
+    restart: unless-stopped
+
+volumes:
+  cache:

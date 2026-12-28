@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f2f36">
+  <title>Videos</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/hls.js" defer></script>
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15a1 1 0 0 0 1.500.86l12-7.500a1 1 0 0 0 0-1.720l-12-7.500A1 1 0 0 0 7 4.500z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5.500" y="4" width="4.500" height="16" rx="1"/><rect x="14" y="4" width="4.500" height="16" rx="1"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.500"/></symbol>
+    <symbol id="i-one" viewBox="0 0 24 24"><path class="line" d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-two" viewBox="0 0 24 24"><path class="line" d="M5 5l7 7-7 7M12 5l7 7-7 7"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5.500v13a1 1 0 0 0 1.560.830l9.400-6.500a1 1 0 0 0 0-1.660l-9.400-6.500A1 1 0 0 0 5 5.500z"/><rect x="17" y="4.500" width="2.600" height="15" rx="1"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9.500v5h4l5 4.500V5L7 9.500z"/><path class="line" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9.500v5h4l5 4.500V5L7 9.500z"/><path class="line" d="M16 9.500l5 5M21 9.500l-5 5"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  </svg>
+
+  <div id="library">
+    <header>
+      <nav id="crumbs" aria-label="Folder path"></nav>
+      <div class="tools">
+        <div class="sort" role="group" aria-label="Sort videos">
+          <button type="button" data-sort="name">Name</button>
+          <button type="button" data-sort="date">Date</button>
+          <button type="button" data-sort="random">Random</button>
+        </div>
+        <button type="button" id="play-all" disabled><svg><use href="#i-play"/></svg>Play all</button>
+      </div>
+    </header>
+    <main>
+      <ul id="folders" aria-label="Folders"></ul>
+      <p id="notice" role="status"></p>
+      <ul id="videos" aria-label="Videos"></ul>
+    </main>
+  </div>
+
+  <section id="player" aria-label="Player" hidden>
+    <div class="stage">
+      <video playsinline preload="auto"></video>
+      <p class="message" role="status"></p>
+    </div>
+    <div class="bar">
+      <input class="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">
+      <div class="info">
+        <span class="time"></span>
+        <span class="title" dir="auto"></span>
+      </div>
+      <div class="buttons">
+        <button type="button" data-do="stop" aria-label="Stop" title="Stop (Esc)"><svg><use href="#i-stop"/></svg></button>
+        <button type="button" data-do="previous" class="queue-only" aria-label="Previous video" title="Previous video"><svg class="back"><use href="#i-skip"/></svg></button>
+        <button type="button" data-do="back60" aria-label="Back 1 minute" title="Back 1 minute (⌘ ←)"><svg class="back"><use href="#i-two"/></svg><small>1 min</small></button>
+        <button type="button" data-do="back15" aria-label="Back 15 seconds" title="Back 15 seconds (⌥ ←)"><svg class="back"><use href="#i-one"/></svg><small>15 sec</small></button>
+        <button type="button" data-do="toggle" class="toggle" aria-label="Pause" title="Play or pause (Space)"><svg><use href="#i-pause"/></svg></button>
+        <button type="button" data-do="forward15" aria-label="Forward 15 seconds" title="Forward 15 seconds (⌥ →)"><svg><use href="#i-one"/></svg><small>15 sec</small></button>
+        <button type="button" data-do="forward60" aria-label="Forward 1 minute" title="Forward 1 minute (⌘ →)"><svg><use href="#i-two"/></svg><small>1 min</small></button>
+        <button type="button" data-do="next" class="queue-only" aria-label="Next video" title="Next video"><svg><use href="#i-skip"/></svg></button>
+      </div>
+      <div class="sound">
+        <button type="button" data-do="mute" aria-label="Mute" title="Mute (M)"><svg><use href="#i-sound"/></svg></button>
+        <input class="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+        <button type="button" data-do="fullscreen" aria-label="Full screen" title="Full screen (F)"><svg><use href="#i-full"/></svg></button>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

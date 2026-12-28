@@ -1,0 +1,61 @@
+# Video player for Synology NAS
+
+Browse the video folders on your NAS and play them in any browser, on a computer, phone or tablet.
+
+## Install
+
+You need Container Manager (DSM 7.2 or later) and an Intel/AMD or 64-bit ARM NAS.
+
+1. Copy this folder to the NAS, for example to `/volume1/docker/videoplayer`.
+2. Copy `.env.example` to `.env` and set `VIDEO_HOME` to your video folder, for example `/volume1/video`.
+3. Start it, either way:
+   - **Container Manager:** Project > Create, pick the folder, use the existing `docker-compose.yml`, and build.
+   - **SSH:** `cd /volume1/docker/videoplayer && sudo docker compose up -d --build`
+4. Open `http://<nas-address>:8090`.
+
+After changing `.env`, run `sudo docker compose up -d` again. After updating the code, add `--build`.
+
+There is no login: anyone who can reach the port can watch. Keep it on your home network or VPN,
+or put it behind a reverse proxy that asks for a password. The video folder is mounted read-only.
+
+## Run without Docker
+
+You need Node.js 20.12 or later and ffmpeg (on a Mac: `brew install ffmpeg`). Set `VIDEO_HOME` in `.env`, then:
+
+```
+npm ci
+npm start
+```
+
+Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to change that.
+
+## Settings (`.env`)
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `VIDEO_HOME` | required | Video home directory on the NAS |
+| `PORT` | `8090` | Port to open in the browser |
+| `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME` |
+| `THUMB_CONCURRENCY` | `2` | Thumbnails made at once |
+| `MAX_CONVERSIONS` | `3` | Files converted for playback at once; the oldest stops when a new one starts |
+| `MAX_HEIGHT` | `1080` | Converted video is scaled down to this height |
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| ⌘ ← / ⌘ → | Back / forward 1 minute |
+| ⌥ ← / ⌥ → | Back / forward 15 seconds |
+| Space | Play or pause |
+| M, F, Esc | Mute, full screen, stop |
+
+## How files are played
+
+- **MP4 (H.264) and WebM** are sent as they are.
+- **H.264 in MKV, TS and similar** is repackaged while playing, which is light work for the NAS.
+- **Everything else** (AVI, WMV, HEVC in browsers without HEVC support) is converted to H.264 while
+  playing. This is done on the CPU: a small NAS may not keep up with 1080p or 4K sources.
+  Lowering `MAX_HEIGHT` to `720` helps.
+
+Conversion files are temporary and stay a few minutes' worth in size. Thumbnails are made once and
+kept in the `cache` volume. Subtitles are not shown, and only the first audio track is played.
