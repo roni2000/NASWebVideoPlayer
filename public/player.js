@@ -12,6 +12,7 @@ let queue = [];
 let index = 0;
 let playingAll = false;
 let onClose = () => {};
+let ask = {}; // opens the dialogs for moving and deleting
 let current = null; // { item, mode, id, offset, duration, reached }
 let loadId = 0; // goes up with every load, so late answers can be ignored
 let target = null; // position being loaded or sought, shown until the picture catches up
@@ -35,10 +36,12 @@ function detectCaps() {
 
 export const isOpen = () => !root.hidden;
 
-export function open(items, at, { all, closed }) {
+export function open(items, at, { all, closed, askMove, askDelete }) {
   queue = items;
   playingAll = all;
   onClose = closed;
+  ask = { move: askMove, delete: askDelete };
+  root.classList.toggle('can-change', Boolean(askMove));
   root.hidden = false;
   root.classList.toggle('queue', all);
   document.body.classList.add('playing');
@@ -60,6 +63,35 @@ export function close() {
   onClose();
 }
 
+// The video was deleted: go on with the next one, or close when there is none.
+export function removed(item) {
+  const at = queue.indexOf(item);
+  if (!isOpen() || at < 0) return;
+  queue = queue.filter((other) => other !== item);
+  if (at === index) {
+    playItem(at);
+    return;
+  }
+  if (at < index) index--;
+  renderPlace();
+}
+
+// The video is in another folder now, and item.path says where. A conversion keeps the file open and
+// goes on; a file that is sent as it is has to be asked for again at its new place.
+export function moved(item) {
+  if (!isOpen() || current?.item !== item) return;
+  const loading = !current.mode;
+  if (loading || (current.mode === 'direct' && video.getAttribute('src'))) {
+    load(position(), { paused: video.paused && target === null });
+  }
+}
+
+function renderPlace() {
+  $('.title').textContent = (playingAll ? `${index + 1} of ${queue.length}: ` : '') + displayName(queue[index].name);
+  $('[data-do=previous]').disabled = index === 0;
+  $('[data-do=next]').disabled = index === queue.length - 1;
+}
+
 function playItem(at, step = 1) {
   clearTimeout(skipTimer);
   while (queue[at]?.damaged) at += step;
@@ -72,9 +104,7 @@ function playItem(at, step = 1) {
   lastRecovery = 0;
   const item = queue[index];
   current = { item, duration: 0 };
-  $('.title').textContent = (playingAll ? `${index + 1} of ${queue.length}: ` : '') + displayName(item.name);
-  $('[data-do=previous]').disabled = index === 0;
-  $('[data-do=next]').disabled = index === queue.length - 1;
+  renderPlace();
   load(0);
 }
 
@@ -282,6 +312,8 @@ const actions = {
     else video.muted = !video.muted;
   },
   fullscreen: toggleFullscreen,
+  move: () => ask.move(current.item),
+  delete: () => ask.delete(current.item),
 };
 
 root.addEventListener('click', (e) => {
@@ -294,7 +326,7 @@ video.addEventListener('click', toggle);
 video.addEventListener('dblclick', toggleFullscreen);
 
 document.addEventListener('keydown', (e) => {
-  if (!isOpen() || e.ctrlKey) return;
+  if (!isOpen() || e.ctrlKey || document.querySelector('dialog[open]')) return;
   let action;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     const way = e.key === 'ArrowLeft' ? 'back' : 'forward';

@@ -27,11 +27,12 @@ in the video folder unless deleting and moving are turned on.
 ## Deleting and moving videos
 
 Set both `ALLOW_DELETE=true` and `PASSWORD` in `.env`, then restart the container. Each video gets a
-delete and a move button. Without `PASSWORD`, `ALLOW_DELETE` is ignored.
+delete and a move button, also while it is playing. Without `PASSWORD`, `ALLOW_DELETE` is ignored.
 
 Move lists all folders in `VIDEO_HOME`; pick one and the video goes there. If that folder already has a file
 with exactly the same name, you choose: Stop changes nothing, Delete removes the video you are moving, and
-Overwrite replaces the one already there.
+Overwrite replaces the one already there. The folder list is loaded once; reload the page to see folders
+added since.
 
 Deleted and overwritten videos go to the `#recycle` folder in `VIDEO_HOME`, in the same subfolder as before. To restore
 one, move it back with File Station. Disk space is freed when you empty `#recycle`. If `VIDEO_HOME` is the
