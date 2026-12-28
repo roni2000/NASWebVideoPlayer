@@ -19,6 +19,8 @@ let cards = new Map(); // video -> <li>
 let order = readOrder();
 let deleting = null; // the video the delete dialog is about
 let moving = null; // { item, to } for the move dialog
+let canChange = false; // may videos be deleted and moved?
+let folderTree = null; // promise of all folders, kept until the page is reloaded
 
 function readOrder() {
   try {
@@ -97,7 +99,8 @@ async function showFolder(path) {
     element('a', { href: linkTo(f.path), textContent: f.name, dir: 'auto' }))));
 
   videos = data.videos;
-  for (const item of videos) cards.set(item, createCard(item, data.canChange));
+  canChange = data.canChange;
+  for (const item of videos) cards.set(item, createCard(item));
   sortVideos();
   renderState();
 
@@ -122,7 +125,7 @@ function renderCrumbs(path) {
   document.title = parts.at(-1) || 'Videos';
 }
 
-function createCard(item, canChange) {
+function createCard(item) {
   const button = element('button', { type: 'button', className: 'open', title: item.name },
     element('span', { className: 'thumb' }, icon('play')),
     element('span', { className: 'name', textContent: displayName(item.name), dir: 'auto' }),
@@ -155,6 +158,7 @@ async function changeVideo(method, params) {
     if (res.status === 401) location.reload(); // the server restarted: ask for the password again
     if (res.ok || (method === 'DELETE' && res.status === 404)) return {}; // 404: already removed by someone else
     const { error, existing } = await res.json();
+    if (method === 'PATCH' && res.status === 404) folderTree = null; // the folder may be gone: look again next time
     return { problem: `${error}.`, existing };
   } catch {
     return { problem: 'The server cannot be reached.' };
@@ -166,6 +170,7 @@ async function deleteVideo(item) {
   confirm.disabled = true;
   const { problem } = await changeVideo('DELETE', { path: item.path });
   const neighbour = problem ? null : removeCard(item);
+  if (!problem) player.removed(item);
   if (deleting !== item || !deleteDialog.open) return; // closed meanwhile, or open for another video
   confirm.disabled = false;
   if (problem) {
@@ -177,6 +182,27 @@ async function deleteVideo(item) {
 }
 
 const folderName = (path) => path.split('/').at(-1) || 'Videos';
+
+// Going through all folders can be slow on a NAS, so it is done once. Returns the folders as lists
+// of names, every folder followed by its own subfolders.
+function loadFolders() {
+  folderTree ??= fetchFolders().catch((err) => {
+    folderTree = null; // try again next time
+    throw err;
+  });
+  return folderTree;
+}
+
+async function fetchFolders() {
+  const res = await fetch('/api/folders');
+  if (res.status === 401) location.reload(); // the server restarted: ask for the password again
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${data.error}.`);
+  return data.map((path) => path.split('/')).sort((a, b) => {
+    const at = a.findIndex((name, i) => name !== b[i]);
+    return at < 0 ? -1 : at >= b.length ? 1 : byName(a[at], b[at]) || (a[at] < b[at] ? -1 : 1);
+  });
+}
 
 async function askMove(item) {
   moving = { item, to: null };
@@ -190,25 +216,17 @@ async function askMove(item) {
   moveDialog.inert = false;
   moveDialog.showModal();
 
-  let folders;
+  let tree = null;
   let problem = '';
   try {
-    const res = await fetch('/api/folders');
-    if (res.status === 401) location.reload();
-    folders = await res.json();
-    if (!res.ok) problem = `${folders.error}.`;
-  } catch {
-    problem = 'The server cannot be reached.';
+    tree = await loadFolders();
+  } catch (err) {
+    problem = err instanceof TypeError ? 'The server cannot be reached.' : err.message;
   }
   if (moving !== mine || !moveDialog.open) return;
   alert.textContent = problem;
   if (problem) return;
 
-  // Compare name by name, so that every folder is followed by its own subfolders
-  const tree = folders.map((path) => path.split('/')).sort((a, b) => {
-    const at = a.findIndex((name, i) => name !== b[i]);
-    return at < 0 ? -1 : at >= b.length ? 1 : byName(a[at], b[at]) || (a[at] < b[at] ? -1 : 1);
-  });
   const here = item.path.split('/').slice(0, -1).join('/');
   list.append(...[[], ...tree].map((parts) => {
     const path = parts.join('/');
@@ -236,6 +254,13 @@ async function finishMove(method, params) {
   moveDialog.inert = true; // one press only
   const { problem, existing } = await changeVideo(method, params);
   const neighbour = problem ? null : removeCard(mine.item);
+  if (!problem && method === 'DELETE') player.removed(mine.item);
+  else if (!problem) {
+    // The player may still be showing it, and needs to know where it is now
+    mine.item.path = mine.to ? `${mine.to}/${mine.item.name}` : mine.item.name;
+    player.moved(mine.item);
+    if (mine.to === folder) showFolder(folder); // moved back while playing
+  }
   if (moving !== mine || !moveDialog.open) return;
   moveDialog.inert = false;
   if (existing) {
@@ -260,9 +285,10 @@ function formatSize(bytes) {
 }
 
 // Returns the card next to it, if any.
-function removeCard(item) {
+function removeCard({ path }) {
+  const item = videos.find((v) => v.path === path);
+  if (!item) return null; // moved on to another folder
   const card = cards.get(item);
-  if (!card) return null; // moved on to another folder
   const neighbour = card.nextElementSibling || card.previousElementSibling;
   thumbs.remove(card);
   card.remove();
@@ -348,7 +374,12 @@ playAll.addEventListener('click', () => openPlayer(videos.filter((v) => !v.damag
 function openPlayer(items, at, all) {
   history.pushState({ player: true }, '');
   thumbs.setLimit(1); // leave more of the NAS to the video
-  player.open(items, at, { all, closed: () => thumbs.setLimit(2) });
+  player.open(items, at, {
+    all,
+    closed: () => thumbs.setLimit(2),
+    askMove: canChange && askMove,
+    askDelete: canChange && askDelete,
+  });
 }
 
 window.addEventListener('popstate', () => {

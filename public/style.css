@@ -125,6 +125,7 @@ dialog dd { margin-bottom: 8px; }
 .bar .toggle { color: var(--mango); }
 .toggle svg { width: 32px; height: 32px; }
 #player:not(.queue) .queue-only { display: none; }
+#player:not(.can-change) .change-only { display: none; }
 #player.fixed-volume .volume { display: none; }
 
 input[type=range] { --fill: 0%; appearance: none; -webkit-appearance: none; height: 20px; background: none; cursor: pointer; touch-action: none; }
@@ -160,6 +161,10 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
   .buttons { grid-row: auto; grid-column: auto; width: auto; }
   .bar button { min-width: 40px; height: 42px; }
   .title { display: none; }
+}
+/* No room for the volume bar next to Move and Delete; phones have volume buttons */
+@media (max-width: 600px), (max-height: 480px) {
+  #player.can-change .volume { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
