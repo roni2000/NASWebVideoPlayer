@@ -60,8 +60,9 @@ export function close() {
   onClose();
 }
 
-function playItem(at) {
+function playItem(at, step = 1) {
   clearTimeout(skipTimer);
+  while (queue[at]?.damaged) at += step;
   if (at < 0) return;
   if (at >= queue.length) {
     stop();
@@ -104,6 +105,7 @@ async function load(at, { transcode = current.transcode, paused = false } = {}) 
   let info;
   try {
     const res = await fetch(`/api/play?${query}`, { method: 'POST' });
+    if (res.status === 401) location.reload(); // the server restarted: ask for the password again
     info = await res.json();
     if (!res.ok) throw new Error(info.error);
   } catch (err) {
@@ -267,7 +269,7 @@ function setVolume(level) {
 const actions = {
   stop,
   toggle,
-  previous: () => playItem(index - 1),
+  previous: () => playItem(index - 1, -1),
   next: () => playItem(index + 1),
   back60: () => jump(-60),
   back15: () => jump(-15),

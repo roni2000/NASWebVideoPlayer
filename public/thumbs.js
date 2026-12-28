@@ -3,7 +3,7 @@
 let limit = 2;
 let running = 0;
 let abort = new AbortController();
-const pending = new Map(); // element -> { url, done }
+const pending = new Map(); // element -> { url, done, damaged }
 const visible = new Set();
 const blobs = [];
 
@@ -15,8 +15,8 @@ const observer = new IntersectionObserver((entries) => {
   pump();
 }, { rootMargin: '200px' });
 
-export function add(element, url, done) {
-  pending.set(element, { url, done });
+export function add(element, url, done, damaged) {
+  pending.set(element, { url, done, damaged });
   observer.observe(element);
 }
 
@@ -58,9 +58,10 @@ function pump() {
   }
 }
 
-async function load({ url, done }, signal) {
+async function load({ url, done, damaged }, signal) {
   try {
     const res = await fetch(url, { signal });
+    if (res.status === 422 && !signal.aborted) damaged();
     if (!res.ok) return;
     const blob = await res.blob();
     if (signal.aborted) return;

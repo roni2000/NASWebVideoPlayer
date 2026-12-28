@@ -15,8 +15,13 @@ You need Container Manager (DSM 7.2 or later) and an Intel/AMD or 64-bit ARM NAS
 
 After changing `.env`, run `sudo docker compose up -d` again. After updating the code, add `--build`.
 
-There is no login: anyone who can reach the port can watch. Keep it on your home network or VPN,
-or put it behind a reverse proxy that asks for a password. The video folder is mounted read-only.
+Set `PASSWORD` in `.env` to ask for a password before anything is shown, then restart the container
+(`sudo docker compose restart`). Each browser stays signed in until it is closed or the app restarts.
+After 3 wrong passwords, nobody can sign in for 10 minutes; restarting the container ends the wait.
+Without `PASSWORD`, anyone who can reach the port can watch.
+
+The app uses plain HTTP, so the password is not encrypted on its way to the NAS. Keep it on your home
+network or VPN, or put it behind an HTTPS reverse proxy. The video folder is mounted read-only.
 
 ## Run without Docker
 
@@ -35,6 +40,7 @@ Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to 
 | --- | --- | --- |
 | `VIDEO_HOME` | required | Video home directory on the NAS |
 | `PORT` | `8090` | Port to open in the browser |
+| `PASSWORD` | none | Password asked for before the videos are shown |
 | `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME` |
 | `THUMB_CONCURRENCY` | `2` | Thumbnails made at once |
 | `MAX_CONVERSIONS` | `3` | Files converted for playback at once; the oldest stops when a new one starts |

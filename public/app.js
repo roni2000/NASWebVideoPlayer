@@ -75,6 +75,7 @@ async function showFolder(path) {
   let data;
   try {
     const res = await fetch(`/api/list?path=${encodeURIComponent(path)}`);
+    if (res.status === 401) location.reload(); // the server restarted: ask for the password again
     data = await res.json();
     if (!res.ok) throw new Error(res.status === 404 ? 'This folder no longer exists.' : `${data.error}.`);
   } catch (err) {
@@ -127,7 +128,16 @@ function loadThumb(item) {
     const box = card.querySelector('.thumb');
     box.prepend(element('img', { src, alt: '' }));
     if (duration) box.append(element('span', { className: 'length', textContent: formatTime(duration) }));
-  });
+  }, () => markDamaged(item));
+}
+
+// Found while making thumbnails, so playing a good file never waits for this check.
+function markDamaged(item) {
+  item.damaged = true; // the player skips these, also when it is already playing the list
+  const button = cards.get(item).querySelector('button');
+  button.disabled = true;
+  button.querySelector('.thumb').append(element('span', { className: 'damaged', textContent: 'Damaged file' }));
+  playAll.disabled = videos.every((v) => v.damaged);
 }
 
 function sortVideos() {
@@ -172,7 +182,7 @@ $('.sort').addEventListener('click', (e) => {
   sortVideos();
 });
 
-playAll.addEventListener('click', () => openPlayer([...videos], 0, true));
+playAll.addEventListener('click', () => openPlayer(videos.filter((v) => !v.damaged), 0, true));
 
 function openPlayer(items, at, all) {
   history.pushState({ player: true }, '');
