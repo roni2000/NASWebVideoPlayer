@@ -23,6 +23,10 @@ const CACHE_DIR = process.env.CACHE_DIR || path.join(os.homedir(), '.cache', 'vi
 const PORT = number(process.env.PORT, 8080);
 
 const auth = createAuth(process.env.PASSWORD);
+// Deleting and moving need a password too; without one, anyone who can reach the port could do it.
+const changesWanted = /^(true|yes|on|1)$/i.test((process.env.ALLOW_DELETE || '').trim());
+const canChange = changesWanted && Boolean(process.env.PASSWORD);
+if (changesWanted && !canChange) console.warn('ALLOW_DELETE is ignored because PASSWORD is not set');
 const library = createLibrary(VIDEO_DIR);
 const thumbnail = createThumbnailer({
   cacheDir: CACHE_DIR, concurrency: number(process.env.THUMB_CONCURRENCY, 2),
@@ -116,7 +120,33 @@ const api = {
   },
 
   async 'GET /api/list'(req, res, query) {
-    sendJson(res, 200, await library.list(query.get('path') || ''));
+    sendJson(res, 200, { ...await library.list(query.get('path') || ''), canChange });
+  },
+
+  // DELETE and PATCH rather than POST: browsers do not let other websites send them here.
+  async 'DELETE /api/video'(req, res, query) {
+    if (!canChange) throw new HttpError(403, 'Deleting is turned off');
+    const relative = query.get('path') || '';
+    await library.remove(relative);
+    console.log(`Moved to the recycle folder: ${relative}`);
+    res.writeHead(204).end();
+  },
+
+  // Moves a video to the folder `to`. The page asks what to do when the name is taken.
+  async 'PATCH /api/video'(req, res, query) {
+    if (!canChange) throw new HttpError(403, 'Moving is turned off');
+    const relative = query.get('path') || '';
+    const to = query.get('to');
+    if (to === null) throw new HttpError(400, 'No folder chosen');
+    const existing = await library.move(relative, to, query.get('overwrite') === 'true');
+    if (existing) return sendJson(res, 409, { error: 'That folder already has a video with this name', existing });
+    console.log(`Moved to ${to || 'the top folder'}: ${relative}`);
+    res.writeHead(204).end();
+  },
+
+  async 'GET /api/folders'(req, res) {
+    if (!canChange) throw new HttpError(403, 'Moving is turned off');
+    sendJson(res, 200, await library.folders());
   },
 
   async 'GET /api/thumb'(req, res, query) {

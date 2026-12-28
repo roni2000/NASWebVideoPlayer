@@ -21,7 +21,24 @@ After 3 wrong passwords, nobody can sign in for 10 minutes; restarting the conta
 Without `PASSWORD`, anyone who can reach the port can watch.
 
 The app uses plain HTTP, so the password is not encrypted on its way to the NAS. Keep it on your home
-network or VPN, or put it behind an HTTPS reverse proxy. The video folder is mounted read-only.
+network or VPN, or put it behind an HTTPS reverse proxy. The app changes nothing
+in the video folder unless deleting and moving are turned on.
+
+## Deleting and moving videos
+
+Set both `ALLOW_DELETE=true` and `PASSWORD` in `.env`, then restart the container. Each video gets a
+delete and a move button. Without `PASSWORD`, `ALLOW_DELETE` is ignored.
+
+Move lists all folders in `VIDEO_HOME`; pick one and the video goes there. If that folder already has a file
+with exactly the same name, you choose: Stop changes nothing, Delete removes the video you are moving, and
+Overwrite replaces the one already there.
+
+Deleted and overwritten videos go to the `#recycle` folder in `VIDEO_HOME`, in the same subfolder as before. To restore
+one, move it back with File Station. Disk space is freed when you empty `#recycle`. If `VIDEO_HOME` is the
+top of a shared folder with Recycle Bin turned on, this is Synology's own recycle bin.
+
+`VIDEO_HOME` must be inside one shared folder: videos cannot be moved between shared folders. In
+`docker-compose.yml` it must be mounted with `read_only: false`. To rule out any changes, set it to `true`.
 
 ## Run without Docker
 
@@ -41,7 +58,8 @@ Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to 
 | `VIDEO_HOME` | required | Video home directory on the NAS |
 | `PORT` | `8090` | Port to open in the browser |
 | `PASSWORD` | none | Password asked for before the videos are shown |
-| `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME` |
+| `ALLOW_DELETE` | off | `true` shows delete and move buttons on each video; needs `PASSWORD` |
+| `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME`, and write to it to delete or move |
 | `THUMB_CONCURRENCY` | `2` | Thumbnails made at once |
 | `MAX_CONVERSIONS` | `3` | Files converted for playback at once; the oldest stops when a new one starts |
 | `MAX_HEIGHT` | `1080` | Converted video is scaled down to this height |
