@@ -68,6 +68,7 @@ main { padding: 10px var(--gutter) calc(48px + env(safe-area-inset-bottom)); }
 .thumb svg { position: absolute; inset: 0; margin: auto; width: 32px; height: 32px; color: var(--petrol-raised); }
 .thumb img ~ svg { width: 52px; height: 52px; padding: 13px; border-radius: 50%; background: var(--mango); color: var(--petrol-deep); opacity: 0; }
 .length { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: rgb(10 34 40 / .85); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.damaged { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: var(--petrol-raised); font-size: .8125rem; }
 .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 8px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .date { display: block; margin-top: 2px; font-size: .875rem; color: var(--reed); }
 @media (hover: hover) {
@@ -135,3 +136,12 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: 0; bord
   .title { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Password screen */
+#login { min-height: 100dvh; display: grid; place-items: center; }
+#login form { display: grid; gap: 10px; width: min(100%, 320px); }
+#login h1 { font-size: 1.75rem; font-weight: 600; margin-bottom: 14px; }
+#login label { color: var(--reed); }
+#login input { width: 100%; padding: 12px 14px; border: 0; border-radius: 6px; background: var(--petrol-raised); }
+#login button { padding: 12px; margin-top: 6px; border-radius: 99px; background: var(--mango); color: var(--petrol-deep); font-weight: 600; }
+#login p { min-height: 1.4em; }

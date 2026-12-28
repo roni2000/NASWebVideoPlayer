@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createLibrary, HttpError } from './lib/library.js';
 import { probe, playbackMode, createThumbnailer } from './lib/media.js';
 import { createHls } from './lib/hls.js';
+import { createAuth } from './lib/auth.js';
 
 const number = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
 
@@ -21,6 +22,7 @@ const VIDEO_DIR = process.env.VIDEO_DIR || process.env.VIDEO_HOME || '/videos';
 const CACHE_DIR = process.env.CACHE_DIR || path.join(os.homedir(), '.cache', 'videoplayer');
 const PORT = number(process.env.PORT, 8080);
 
+const auth = createAuth(process.env.PASSWORD);
 const library = createLibrary(VIDEO_DIR);
 const thumbnail = createThumbnailer({
   cacheDir: CACHE_DIR, concurrency: number(process.env.THUMB_CONCURRENCY, 2),
@@ -47,6 +49,12 @@ const STATIC = new Map([
     `/vendor/rubik-${s}.woff2`, `node_modules/@fontsource-variable/rubik/files/rubik-${s}-wght-normal.woff2`,
   ]),
 ]);
+
+// The password screen and what it needs; everything else waits for the password.
+const LOGIN_PAGE = 'public/login.html';
+STATIC.set('/login.js', 'public/login.js');
+const isOpenToAll = (pathname) => ['/login.js', '/style.css', '/icon.svg'].includes(pathname)
+  || (pathname.startsWith('/vendor/rubik-') && STATIC.has(pathname));
 
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -92,12 +100,21 @@ async function sendFile(req, res, file, cacheControl) {
   headers['Content-Length'] = end - start + 1;
   if (req.method === 'HEAD' || stat.size === 0) return finish(status);
 
+  // The viewer may already have left while the file was being looked up. Piping to a closed
+  // response throws and would leave the file open.
+  if (res.destroyed) return;
+
   res.writeHead(status, headers);
   // The viewer seeking or leaving closes the connection early; that is not an error.
   pipeline(fs.createReadStream(file, { start, end, highWaterMark: 256 * 1024 }), res, () => {});
 }
 
 const api = {
+  async 'POST /api/login'(req, res) {
+    res.setHeader('Set-Cookie', await auth.login(req));
+    res.writeHead(204).end();
+  },
+
   async 'GET /api/list'(req, res, query) {
     sendJson(res, 200, await library.list(query.get('path') || ''));
   },
@@ -109,7 +126,9 @@ const api = {
       file = await thumbnail(video, () => !res.destroyed);
       const { duration } = await probe(video);
       res.setHeader('X-Duration', duration.toFixed(1));
-    } catch {
+    } catch (err) {
+      // 422 lets the page mark the file as damaged before anyone tries to play it
+      if (err.damaged) throw new HttpError(422, 'This file is damaged or is not a video');
       throw new HttpError(404, 'No preview for this file');
     }
     if (res.destroyed) return;
@@ -151,6 +170,11 @@ const api = {
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const method = req.method === 'HEAD' ? 'GET' : req.method;
+
+  if (!auth.allowed(req) && !isOpenToAll(url.pathname) && url.pathname !== '/api/login') {
+    if (url.pathname === '/' && method === 'GET') return sendFile(req, res, path.join(here, LOGIN_PAGE), 'no-store');
+    throw new HttpError(401, 'Password needed');
+  }
 
   const route = api[`${method} ${url.pathname}`];
   if (route) return route(req, res, url.searchParams);
