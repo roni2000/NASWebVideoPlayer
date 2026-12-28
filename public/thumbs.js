@@ -20,6 +20,12 @@ export function add(element, url, done, damaged) {
   observer.observe(element);
 }
 
+export function remove(element) {
+  pending.delete(element);
+  visible.delete(element);
+  observer.unobserve(element);
+}
+
 export function clear() {
   abort.abort();
   abort = new AbortController();

@@ -7,6 +7,8 @@ const folderList = $('#folders');
 const videoList = $('#videos');
 const notice = $('#notice');
 const playAll = $('#play-all');
+const deleteDialog = $('#delete-dialog');
+const moveDialog = $('#move-dialog');
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -15,6 +17,8 @@ let folder = null; // path being shown
 let videos = []; // in the order shown
 let cards = new Map(); // video -> <li>
 let order = readOrder();
+let deleting = null; // the video the delete dialog is about
+let moving = null; // { item, to } for the move dialog
 
 function readOrder() {
   try {
@@ -63,6 +67,8 @@ function folderFromUrl() {
 async function showFolder(path) {
   folder = path;
   thumbs.clear();
+  deleteDialog.close();
+  moveDialog.close();
   videos = [];
   cards = new Map();
   folderList.replaceChildren();
@@ -91,16 +97,20 @@ async function showFolder(path) {
     element('a', { href: linkTo(f.path), textContent: f.name, dir: 'auto' }))));
 
   videos = data.videos;
-  for (const item of videos) cards.set(item, createCard(item));
+  for (const item of videos) cards.set(item, createCard(item, data.canChange));
   sortVideos();
-  playAll.disabled = !videos.length;
-  notice.textContent = videos.length ? ''
-    : data.folders.length ? 'Pick a folder to see its videos.'
-      : 'This folder has no videos. Add some on the NAS, then reload.';
+  renderState();
 
   // Queue in the order shown, so the background work follows the page too
   for (const item of videos) loadThumb(item);
   thumbs.start();
+}
+
+function renderState() {
+  playAll.disabled = videos.every((v) => v.damaged);
+  notice.textContent = videos.length ? ''
+    : folderList.children.length ? 'Pick a folder to see its videos.'
+      : 'This folder has no videos. Add some on the NAS, then reload.';
 }
 
 function renderCrumbs(path) {
@@ -112,14 +122,164 @@ function renderCrumbs(path) {
   document.title = parts.at(-1) || 'Videos';
 }
 
-function createCard(item) {
-  const button = element('button', { type: 'button', title: item.name },
+function createCard(item, canChange) {
+  const button = element('button', { type: 'button', className: 'open', title: item.name },
     element('span', { className: 'thumb' }, icon('play')),
     element('span', { className: 'name', textContent: displayName(item.name), dir: 'auto' }),
     element('span', { className: 'date', textContent: dateFormat.format(item.mtime) }));
   button.addEventListener('click', () => openPlayer([item], 0, false));
-  return element('li', {}, button);
+  const card = element('li', {}, button);
+  if (canChange) {
+    for (const [name, label, ask] of [['move', 'Move', askMove], ['delete', 'Delete', askDelete]]) {
+      const action = element('button', { type: 'button', className: `action ${name}`, title: label }, icon(name));
+      action.setAttribute('aria-label', `${label} ${displayName(item.name)}`);
+      action.addEventListener('click', () => ask(item));
+      card.append(action);
+    }
+  }
+  return card;
 }
+
+function askDelete(item) {
+  deleting = item;
+  deleteDialog.querySelector('.file').textContent = item.name;
+  deleteDialog.querySelector('[role=alert]').textContent = '';
+  deleteDialog.querySelector('.confirm').disabled = false;
+  deleteDialog.showModal();
+}
+
+// Returns {} when it worked, or else what went wrong.
+async function changeVideo(method, params) {
+  try {
+    const res = await fetch(`/api/video?${new URLSearchParams(params)}`, { method });
+    if (res.status === 401) location.reload(); // the server restarted: ask for the password again
+    if (res.ok || (method === 'DELETE' && res.status === 404)) return {}; // 404: already removed by someone else
+    const { error, existing } = await res.json();
+    return { problem: `${error}.`, existing };
+  } catch {
+    return { problem: 'The server cannot be reached.' };
+  }
+}
+
+async function deleteVideo(item) {
+  const confirm = deleteDialog.querySelector('.confirm');
+  confirm.disabled = true;
+  const { problem } = await changeVideo('DELETE', { path: item.path });
+  const neighbour = problem ? null : removeCard(item);
+  if (deleting !== item || !deleteDialog.open) return; // closed meanwhile, or open for another video
+  confirm.disabled = false;
+  if (problem) {
+    deleteDialog.querySelector('[role=alert]').textContent = problem;
+    return;
+  }
+  deleteDialog.close();
+  neighbour?.querySelector('.delete').focus({ preventScroll: true }); // keep the keyboard position
+}
+
+const folderName = (path) => path.split('/').at(-1) || 'Videos';
+
+async function askMove(item) {
+  moving = { item, to: null };
+  const mine = moving;
+  const list = moveDialog.querySelector('.targets');
+  const alert = moveDialog.querySelector('[role=alert]');
+  for (const node of moveDialog.querySelectorAll('.file')) node.textContent = item.name;
+  alert.textContent = 'Loading folders';
+  list.replaceChildren();
+  showMoveStep('pick');
+  moveDialog.inert = false;
+  moveDialog.showModal();
+
+  let folders;
+  let problem = '';
+  try {
+    const res = await fetch('/api/folders');
+    if (res.status === 401) location.reload();
+    folders = await res.json();
+    if (!res.ok) problem = `${folders.error}.`;
+  } catch {
+    problem = 'The server cannot be reached.';
+  }
+  if (moving !== mine || !moveDialog.open) return;
+  alert.textContent = problem;
+  if (problem) return;
+
+  // Compare name by name, so that every folder is followed by its own subfolders
+  const tree = folders.map((path) => path.split('/')).sort((a, b) => {
+    const at = a.findIndex((name, i) => name !== b[i]);
+    return at < 0 ? -1 : at >= b.length ? 1 : byName(a[at], b[at]) || (a[at] < b[at] ? -1 : 1);
+  });
+  const here = item.path.split('/').slice(0, -1).join('/');
+  list.append(...[[], ...tree].map((parts) => {
+    const path = parts.join('/');
+    const button = element('button', { type: 'button', title: path || 'Videos', disabled: path === here },
+      element('span', { textContent: folderName(path), dir: 'auto' }));
+    if (path === here) button.append(element('small', { textContent: 'Current folder' }));
+    button.style.setProperty('--depth', Math.min(parts.length, 8));
+    button.addEventListener('click', () => {
+      moving.to = path;
+      finishMove('PATCH', { path: item.path, to: path });
+    });
+    return element('li', {}, button);
+  }));
+}
+
+function showMoveStep(step) {
+  for (const part of moveDialog.querySelectorAll('[data-step]')) part.hidden = part.dataset.step !== step;
+}
+
+// Moves the video or, when the user chose so for a name that is taken, deletes it.
+async function finishMove(method, params) {
+  const mine = moving;
+  const alert = moveDialog.querySelector('[role=alert]');
+  alert.textContent = '';
+  moveDialog.inert = true; // one press only
+  const { problem, existing } = await changeVideo(method, params);
+  const neighbour = problem ? null : removeCard(mine.item);
+  if (moving !== mine || !moveDialog.open) return;
+  moveDialog.inert = false;
+  if (existing) {
+    const describe = ({ size, mtime }) => `${formatSize(size)}, ${dateFormat.format(mtime)}`;
+    moveDialog.querySelector('.target').textContent = folderName(mine.to);
+    moveDialog.querySelector('.this-one').textContent = describe(mine.item);
+    moveDialog.querySelector('.other-one').textContent = describe(existing);
+    showMoveStep('taken');
+    moveDialog.querySelector('[data-step=taken] .cancel').focus();
+  } else if (problem) {
+    alert.textContent = problem;
+  } else {
+    moveDialog.close();
+    neighbour?.querySelector('.move').focus({ preventScroll: true });
+  }
+}
+
+function formatSize(bytes) {
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  const step = Math.min(units.length - 1, Math.floor(Math.log(Math.max(1, bytes)) / Math.log(1024)));
+  return `${(bytes / 1024 ** step).toLocaleString(undefined, { maximumFractionDigits: step > 2 ? 2 : 0 })} ${units[step]}`;
+}
+
+// Returns the card next to it, if any.
+function removeCard(item) {
+  const card = cards.get(item);
+  if (!card) return null; // moved on to another folder
+  const neighbour = card.nextElementSibling || card.previousElementSibling;
+  thumbs.remove(card);
+  card.remove();
+  cards.delete(item);
+  videos = videos.filter((v) => v !== item);
+  renderState();
+  return neighbour;
+}
+
+for (const dialog of [deleteDialog, moveDialog]) {
+  for (const button of dialog.querySelectorAll('.cancel')) button.addEventListener('click', () => dialog.close());
+}
+deleteDialog.querySelector('.confirm').addEventListener('click', () => deleteVideo(deleting));
+moveDialog.querySelector('.delete-this').addEventListener('click', () => finishMove('DELETE', { path: moving.item.path }));
+moveDialog.querySelector('.overwrite').addEventListener('click', () => {
+  finishMove('PATCH', { path: moving.item.path, to: moving.to, overwrite: true });
+});
 
 function loadThumb(item) {
   const card = cards.get(item);
@@ -134,10 +294,11 @@ function loadThumb(item) {
 // Found while making thumbnails, so playing a good file never waits for this check.
 function markDamaged(item) {
   item.damaged = true; // the player skips these, also when it is already playing the list
-  const button = cards.get(item).querySelector('button');
+  const button = cards.get(item)?.querySelector('.open');
+  if (!button) return; // deleted meanwhile
   button.disabled = true;
   button.querySelector('.thumb').append(element('span', { className: 'damaged', textContent: 'Damaged file' }));
-  playAll.disabled = videos.every((v) => v.damaged);
+  renderState();
 }
 
 function sortVideos() {

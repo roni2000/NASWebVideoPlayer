@@ -21,6 +21,8 @@
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9.500v5h4l5 4.500V5L7 9.500z"/><path class="line" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
     <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9.500v5h4l5 4.500V5L7 9.500z"/><path class="line" d="M16 9.500l5 5M21 9.500l-5 5"/></symbol>
     <symbol id="i-full" viewBox="0 0 24 24"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path class="line" d="M3 19V5h6l2 3h10v11zM8 13.500h7M12.500 11l2.500 2.500-2.500 2.500"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 24 24"><path class="line" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
   </svg>
 
   <div id="library">
@@ -41,6 +43,43 @@
       <ul id="videos" aria-label="Videos"></ul>
     </main>
   </div>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <h2 id="delete-title">Delete this video?</h2>
+    <p class="file" dir="auto"></p>
+    <p class="hint">It moves to the #recycle folder on the NAS.</p>
+    <p role="alert"></p>
+    <div class="choices">
+      <button type="button" class="cancel" autofocus>Cancel</button>
+      <button type="button" class="confirm">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="move-dialog" aria-label="Move video">
+    <div data-step="pick">
+      <h2>Move to which folder?</h2>
+      <p class="file" dir="auto"></p>
+      <ul class="targets" aria-label="Folders"></ul>
+    </div>
+    <div data-step="taken" hidden>
+      <h2>This name is already taken</h2>
+      <p class="file" dir="auto"></p>
+      <dl>
+        <dt>The one you are moving</dt><dd class="this-one"></dd>
+        <dt>Already in <bdi class="target"></bdi></dt><dd class="other-one"></dd>
+      </dl>
+      <p class="hint">Delete removes the one you are moving. Overwrite replaces the one already there. Either way, the removed video goes to the #recycle folder.</p>
+    </div>
+    <p role="alert"></p>
+    <div class="choices" data-step="pick">
+      <button type="button" class="cancel" autofocus>Cancel</button>
+    </div>
+    <div class="choices" data-step="taken" hidden>
+      <button type="button" class="cancel">Stop</button>
+      <button type="button" class="delete-this">Delete</button>
+      <button type="button" class="overwrite">Overwrite</button>
+    </div>
+  </dialog>
 
   <section id="player" aria-label="Player" hidden>
     <div class="stage">

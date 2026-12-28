@@ -4,15 +4,18 @@ services:
   video-player:
     image: vid-player:1.0.1
     container_name: vidplayer
+    user: "${PUID:-0}:${PGID:-0}"
     ports:
       - "8090:8080"
     volumes:
       # Map local .env file to container
-      - ./.env:/app/.env:ro
+      - /volume1/docker/video-player/.env:/app/.env:ro
+      - /volume1/docker/video-player/logs:/app/logs:rw
       - type: bind
         source: "${VIDEO_HOME}"
         target: /videos
-        read_only: true
+        # Writable, so videos can be deleted and moved. The app only does so with ALLOW_DELETE and PASSWORD in .env
+        read_only: false
       - cache:/cache
     restart: unless-stopped
 
