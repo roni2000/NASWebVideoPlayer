@@ -22,7 +22,7 @@ Without `PASSWORD`, anyone who can reach the port can watch.
 
 The app uses plain HTTP, so the password is not encrypted on its way to the NAS. Keep it on your home
 network or VPN, or put it behind an HTTPS reverse proxy. The app changes nothing
-in the video folder unless deleting and moving are turned on.
+in the video folder unless deleting, moving and trimming are turned on.
 
 ## Deleting and moving videos
 
@@ -40,6 +40,25 @@ top of a shared folder with Recycle Bin turned on, this is Synology's own recycl
 
 `VIDEO_HOME` must be inside one shared folder: videos cannot be moved between shared folders. In
 `docker-compose.yml` it must be mounted with `read_only: false`. To rule out any changes, set it to `true`.
+
+## Trimming videos
+
+With deleting and moving turned on, press E while a video plays (or the scissors button) to show the trim
+options. Every cut is made at the current position, as soon as you press the key:
+
+- **[** cuts everything before the current position.
+- **]** cuts everything after it.
+- **I** marks the current position. Go to a later point and press **O** to cut out what is in between.
+
+Nothing is converted: picture and sound (also AC3, DTS and other surround sound), subtitles, chapters and covers are
+copied as they are. That takes very little CPU, but the whole video is written again, so a large one takes as
+long as the disk needs to copy it, and there must be free space for it.
+
+Without converting, a video can only continue at a keyframe, and there is one every few seconds. After **[** and
+**O** the video therefore may continue a few seconds earlier than the chosen point, never later.
+
+The trimmed video replaces the original and keeps its name and date. The original goes to `#recycle` at the
+first cut only. Further cuts of the same video replace the trimmed one, and the steps in between are not kept.
 
 ## Run without Docker
 
@@ -59,8 +78,8 @@ Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to 
 | `VIDEO_HOME` | required | Video home directory on the NAS |
 | `PORT` | `8090` | Port to open in the browser |
 | `PASSWORD` | none | Password asked for before the videos are shown |
-| `ALLOW_DELETE` | off | `true` shows delete and move buttons on each video; needs `PASSWORD` |
-| `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME`, and write to it to delete or move |
+| `ALLOW_DELETE` | off | `true` turns on deleting, moving and trimming videos; needs `PASSWORD` |
+| `PUID` / `PGID` | root | Run as this NAS user, who must be able to read `VIDEO_HOME`, and write to it to delete, move or trim |
 | `THUMB_CONCURRENCY` | `2` | Thumbnails made at once |
 | `MAX_CONVERSIONS` | `3` | Files converted for playback at once; the oldest stops when a new one starts |
 | `MAX_HEIGHT` | `1080` | Converted video is scaled down to this height |
@@ -75,6 +94,9 @@ Thumbnails and temporary files go in `~/.cache/videoplayer`; set `CACHE_DIR` to 
 | ⇧ ← / ⇧ → | Previous / next video (in Play all) |
 | Space | Play or pause |
 | M, F, Esc | Mute, full screen, stop |
+| E | Show or hide the trim options |
+| [ / ] | Cut everything before / after the current position (trim options shown) |
+| I, then O | Mark a start, then cut from there to the current position (trim options shown) |
 
 ## How files are played
 

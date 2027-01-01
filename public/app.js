@@ -307,6 +307,20 @@ moveDialog.querySelector('.overwrite').addEventListener('click', () => {
   finishMove('PATCH', { path: moving.item.path, to: moving.to, overwrite: true });
 });
 
+// The video was trimmed: show its new length and picture.
+function renewCard({ path, size, mtime }) {
+  const item = videos.find((v) => v.path === path);
+  if (!item) return; // moved on to another folder
+  Object.assign(item, { size, mtime });
+  const old = cards.get(item);
+  thumbs.remove(old);
+  const card = createCard(item);
+  cards.set(item, card);
+  old.replaceWith(card);
+  loadThumb(item);
+  thumbs.start();
+}
+
 function loadThumb(item) {
   const card = cards.get(item);
   const url = `/api/thumb?path=${encodeURIComponent(item.path)}&v=${item.mtime}-${item.size}`;
@@ -379,6 +393,7 @@ function openPlayer(items, at, all) {
     closed: () => thumbs.setLimit(2),
     askMove: canChange && askMove,
     askDelete: canChange && askDelete,
+    trimmed: renewCard,
   });
 }
 

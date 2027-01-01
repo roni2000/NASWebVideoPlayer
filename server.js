@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createLibrary, HttpError } from './lib/library.js';
 import { probe, playbackMode, createThumbnailer } from './lib/media.js';
 import { createHls } from './lib/hls.js';
+import { createTrimmer } from './lib/trim.js';
 import { createAuth } from './lib/auth.js';
 
 const number = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
@@ -36,6 +37,8 @@ const hls = createHls({
   maxSessions: number(process.env.MAX_CONVERSIONS, 3),
   maxHeight: number(process.env.MAX_HEIGHT, 1080),
 });
+
+const trimmer = createTrimmer({ cacheDir: CACHE_DIR, library });
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -144,6 +147,25 @@ const api = {
     res.writeHead(204).end();
   },
 
+  // Cuts the part between `from` and `to` out of a video. This can take minutes, so the answer comes
+  // at once and the page asks for the progress. PUT for the same reason as above.
+  async 'PUT /api/trim'(req, res, query) {
+    if (!canChange) throw new HttpError(403, 'Trimming is turned off');
+    const seconds = (name) => {
+      if (!query.has(name)) return null;
+      const value = Number(query.get(name) || NaN);
+      if (!Number.isFinite(value) || value < 0) throw new HttpError(400, 'Bad position');
+      return value;
+    };
+    const cut = { from: seconds('from'), to: seconds('to'), duration: seconds('duration') };
+    sendJson(res, 202, await trimmer.start(query.get('path') || '', cut));
+  },
+
+  async 'GET /api/trim'(req, res, query) {
+    if (!canChange) throw new HttpError(403, 'Trimming is turned off');
+    sendJson(res, 200, trimmer.status(query.get('id')));
+  },
+
   async 'GET /api/folders'(req, res) {
     if (!canChange) throw new HttpError(403, 'Moving is turned off');
     sendJson(res, 200, await library.folders());
@@ -234,11 +256,12 @@ const server = http.createServer((req, res) => {
 });
 
 await hls.init();
+await trimmer.init();
 server.listen(PORT, () => console.log(`Video player on port ${PORT}, showing ${VIDEO_DIR}`));
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, async () => {
-    await hls.stopAll();
+    await Promise.all([hls.stopAll(), trimmer.stop()]);
     process.exit(0);
   });
 }
