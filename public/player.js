@@ -6,6 +6,8 @@ const video = $('video');
 const seekBar = $('.seek');
 const volumeBar = $('.volume');
 const timeLabel = $('.time');
+const markLine = $('.mark');
+const editRow = $('.edit');
 const message = $('.message');
 
 let queue = [];
@@ -13,6 +15,7 @@ let index = 0;
 let playingAll = false;
 let onClose = () => {};
 let ask = {}; // opens the dialogs for moving and deleting
+let onTrimmed = () => {};
 let current = null; // { item, mode, id, offset, duration, reached }
 let loadId = 0; // goes up with every load, so late answers can be ignored
 let target = null; // position being loaded or sought, shown until the picture catches up
@@ -22,6 +25,8 @@ let lastRecovery = 0;
 let seekTimer;
 let skipTimer;
 let idleTimer;
+let marked = null; // start of the part to cut, in seconds
+let trimming = null; // the video being trimmed; goes on when the player is closed
 
 const caps = detectCaps();
 
@@ -36,11 +41,12 @@ function detectCaps() {
 
 export const isOpen = () => !root.hidden;
 
-export function open(items, at, { all, closed, askMove, askDelete }) {
+export function open(items, at, { all, closed, askMove, askDelete, trimmed }) {
   queue = items;
   playingAll = all;
   onClose = closed;
   ask = { move: askMove, delete: askDelete };
+  onTrimmed = trimmed;
   root.classList.toggle('can-change', Boolean(askMove));
   root.hidden = false;
   root.classList.toggle('queue', all);
@@ -56,6 +62,8 @@ export function close() {
   clearTimeout(skipTimer);
   unload();
   current = null;
+  mark(null);
+  showEdit(false);
   if (document.fullscreenElement) document.exitFullscreen();
   root.hidden = true;
   document.body.classList.remove('playing');
@@ -104,6 +112,8 @@ function playItem(at, step = 1) {
   lastRecovery = 0;
   const item = queue[index];
   current = { item, duration: 0 };
+  mark(null);
+  if (!trimming) sayEdit('');
   renderPlace();
   load(0);
 }
@@ -279,7 +289,105 @@ function render() {
   const shown = dragging ? Number(seekBar.value) : now;
   seekBar.style.setProperty('--fill', `${duration ? (shown / duration) * 100 : 0}%`);
   seekBar.setAttribute('aria-valuetext', formatTime(shown));
+  if (marked !== null && duration) markLine.style.setProperty('--at', marked / duration);
   timeLabel.textContent = `${formatTime(shown)} / ${formatTime(duration)}`;
+}
+
+// Trimming. Every cut is made at the position shown in the time label, as soon as the key is pressed.
+const canTrim = () => root.classList.contains('can-change');
+
+function showEdit(show) {
+  editRow.hidden = !show;
+  $('[data-do=edit]').setAttribute('aria-expanded', show);
+  if (!show) mark(null);
+  if (!trimming) sayEdit('');
+}
+
+function sayEdit(text) {
+  editRow.querySelector('[role=status]').textContent = text;
+}
+
+function mark(at) {
+  marked = at;
+  markLine.hidden = at === null;
+  render();
+}
+
+function markIn() {
+  if (trimming || !current?.mode) return;
+  mark(position());
+  sayEdit(`Start marked at ${formatTime(marked)}. Go to a later point and press O.`);
+}
+
+function cutMarked() {
+  if (trimming || !current?.mode) return;
+  if (marked === null) sayEdit('Mark the start first, with I.');
+  else if (position() <= marked) sayEdit(`Go to a point after ${formatTime(marked)} first.`);
+  else trim({ from: marked, to: position() });
+}
+
+// Cuts out everything between `from` and `to`; one left out means the start or the end of the video.
+async function trim({ from, to }) {
+  if (trimming || !current?.mode || !current.duration) return;
+  const { item, duration } = current;
+  const busy = (on) => {
+    trimming = on ? item : null;
+    for (const button of editRow.querySelectorAll('button')) button.disabled = on;
+  };
+  busy(true);
+  mark(null);
+  sayEdit('Trimming');
+  const query = new URLSearchParams({ path: item.path, duration });
+  if (from !== undefined) query.set('from', from);
+  if (to !== undefined) query.set('to', to);
+  let result;
+  let problem;
+  try {
+    const { id } = await request(`/api/trim?${query}`, 'PUT');
+    let lost = 0;
+    while (!result && !problem) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const job = await request(`/api/trim?id=${id}`);
+        lost = 0;
+        if (!job.finished) sayEdit(`Trimming ${Math.round(job.progress * 100)}%`);
+        ({ result, error: problem } = job);
+      } catch (err) {
+        // The server keeps trimming when the connection drops for a moment
+        if (!(err instanceof TypeError) || ++lost > 20) throw err;
+      }
+    }
+  } catch (err) {
+    problem = err instanceof TypeError ? 'The server cannot be reached' : err.message;
+  }
+  busy(false);
+  if (problem) {
+    sayEdit(`${problem}.`);
+    return;
+  }
+  Object.assign(item, { size: result.size, mtime: result.mtime });
+  onTrimmed(item);
+  const removed = formatTime(Math.round(result.to - result.from));
+  sayEdit(`Cut ${removed}${current && current.item !== item ? ` from ${displayName(item.name)}` : ''}.`);
+  if (!isOpen() || current?.item !== item) return;
+
+  // Go on with the same scene, or with the nearest one that is left
+  const at = position();
+  const paused = video.paused && target === null && !video.ended;
+  current.duration = result.duration;
+  if (to === undefined) {
+    if (at >= result.from) load(Math.max(0, result.duration - 5), { paused: true }); // shows the new ending
+    else load(at, { paused });
+  } else if (at >= result.to) load(at - (result.to - result.from), { paused });
+  else load(Math.min(at, result.from), { paused });
+}
+
+async function request(url, method = 'GET') {
+  const res = await fetch(url, { method });
+  if (res.status === 401) location.reload(); // the server restarted: ask for the password again
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
 }
 
 function renderVolume() {
@@ -312,6 +420,11 @@ const actions = {
     else video.muted = !video.muted;
   },
   fullscreen: toggleFullscreen,
+  edit: () => showEdit(editRow.hidden),
+  cutBefore: () => trim({ to: position() }),
+  cutAfter: () => trim({ from: position() }),
+  markIn,
+  cutMarked,
   move: () => ask.move(current.item),
   delete: () => ask.delete(current.item),
 };
@@ -344,6 +457,10 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === 'Escape' && !document.fullscreenElement) action = 'stop';
     else if (e.code === 'KeyF') action = 'fullscreen';
     else if (e.code === 'KeyM') action = 'mute';
+    else if (e.code === 'KeyE' && canTrim()) action = 'edit';
+    else if (!editRow.hidden) {
+      action = { BracketLeft: 'cutBefore', BracketRight: 'cutAfter', KeyI: 'markIn', KeyO: 'cutMarked' }[e.code];
+    }
   }
   if (!action) return;
   e.preventDefault(); // Command + arrow would otherwise leave the page
@@ -378,7 +495,7 @@ document.addEventListener('keydown', wake);
 function wake() {
   root.classList.remove('idle');
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (!video.paused) root.classList.add('idle'); }, 3000);
+  idleTimer = setTimeout(() => { if (!video.paused && editRow.hidden) root.classList.add('idle'); }, 3000);
 }
 
 window.addEventListener('pagehide', () => {
